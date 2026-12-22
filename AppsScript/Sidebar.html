@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; padding: 12px; color: #333; background-color: #f8f9fa; }
+    h3 { margin-top: 0; color: #1a73e8; border-bottom: 2px solid #1a73e8; padding-bottom: 6px; }
+    .form-group { margin-bottom: 12px; }
+    label { font-weight: bold; font-size: 13px; display: block; margin-bottom: 4px; }
+    input[type="text"], select, textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+    textarea { height: 140px; resize: vertical; font-family: monospace; line-height: 1.4; }
+    .btn { background-color: #1a73e8; color: white; border: none; padding: 10px; width: 100%; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 8px; }
+    .btn:hover { background-color: #1557b0; }
+    .btn-ai { background-color: #34a853; color: white; border: none; padding: 6px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; margin-bottom: 6px; width: 100%; }
+    .btn-ai:hover { background-color: #2d8e47; }
+    .btn-ai:disabled { background-color: #a8dab5; cursor: not-allowed; }
+    .btn-secondary { background-color: #6c757d; color: white; border: none; font-size: 11px; padding: 4px 8px; border-radius: 3px; cursor: pointer; display: inline-block; margin-bottom: 4px; }
+    #msg { margin-top: 10px; padding: 8px; border-radius: 4px; font-size: 12px; display: none; word-break: break-all; }
+    .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    .hint { font-size: 11px; color: #666; margin-top: 3px; }
+  </style>
+</head>
+<body>
+
+  <h3>🚀 新增 LINE Bot 問答</h3>
+
+  <div class="form-group">
+    <label>1. 系統名稱 (A 欄)</label>
+    <select id="sysSelect" onchange="toggleCustomSys()">
+      <option value="">載入中...</option>
+    </select>
+    <input type="text" id="customSys" placeholder="或輸入新系統名稱..." style="display:none; margin-top:5px;">
+  </div>
+
+  <div class="form-group">
+    <label>2. 功能分類 (B 欄)</label>
+    <input type="text" id="category" placeholder="例如：功能說明、試用體驗、程式碼範例">
+  </div>
+
+  <div class="form-group">
+    <label>3. 內容說明 (C 欄)</label>
+    <!-- 🤖 AI 一鍵提煉按鈕 -->
+    <button type="button" class="btn-ai" id="aiBtn" onclick="aiSummarizeCode()">🤖 AI 自動提煉程式碼 / 內容</button>
+    
+    <div>
+      <button type="button" class="btn-secondary" onclick="insertTemplate('* ')">加入條列 (*)</button>
+      <button type="button" class="btn-secondary" onclick="insertTemplate('# 步驟標題')">加入步驟 (#)</button>
+    </div>
+    
+    <textarea id="content" placeholder="可以直接貼上完整程式碼，再點擊上方的『AI 自動提煉』按鈕..."></textarea>
+    <div class="hint">💡 貼上冗長程式碼後，先點綠色按鈕讓 AI 濃縮，再存入試算表！</div>
+  </div>
+
+  <div class="form-group">
+    <label>4. 圖片/GIF/Gist 網址 (D 欄，選填)</label>
+    <input type="text" id="imageUrl" placeholder="https://gist.github.com/... 或圖片網址">
+  </div>
+
+  <button class="btn" onclick="submitForm()">🚀 寫入 QA 試算表</button>
+
+  <div id="msg"></div>
+
+  <script>
+    // 頁面載入時自動讀取系統清單
+    google.script.run.withSuccessHandler(function(systems) {
+      const select = document.getElementById('sysSelect');
+      select.innerHTML = '<option value="">-- 請選擇系統 --</option>';
+      systems.forEach(function(sys) {
+        select.innerHTML += `<option value="${sys}">${sys}</option>`;
+      });
+      select.innerHTML += '<option value="__NEW__">➕ [+ 新增新系統]</option>';
+    }).getExistingSystems();
+
+    function toggleCustomSys() {
+      const select = document.getElementById('sysSelect');
+      const customSys = document.getElementById('customSys');
+      customSys.style.display = (select.value === '__NEW__') ? 'block' : 'none';
+    }
+
+    function insertTemplate(text) {
+      const textarea = document.getElementById('content');
+      textarea.value += (textarea.value ? '\n' : '') + text;
+    }
+
+    // 🤖 呼叫 AI 提煉程式碼
+    function aiSummarizeCode() {
+      const contentBox = document.getElementById('content');
+      const rawText = contentBox.value;
+
+      if (!rawText.trim()) {
+        showMsg('⚠️ 請先在內容說明方塊內貼上程式碼或說明文字！', false);
+        return;
+      }
+
+      const aiBtn = document.getElementById('aiBtn');
+      aiBtn.disabled = true;
+      aiBtn.innerText = '⏳ AI 分析提煉中，請稍候...';
+      showMsg('🤖 正在為您將內容濃縮為關鍵邏輯與程式片段...', true);
+
+      google.script.run.withSuccessHandler(function(res) {
+        aiBtn.disabled = false;
+        aiBtn.innerText = '🤖 AI 自動提煉程式碼 / 內容';
+
+        if (res.success) {
+          contentBox.value = res.summarizedText;
+          showMsg('✅ 已成功提煉為精簡摘要！確認無誤後即可點擊寫入。', true);
+        } else {
+          showMsg(res.message, false);
+        }
+      }).summarizeCodeWithGemini(rawText);
+    }
+
+    // 表單送出
+    function submitForm() {
+      const selectVal = document.getElementById('sysSelect').value;
+      const customSys = document.getElementById('customSys').value;
+      const sysName = (selectVal === '__NEW__') ? customSys : selectVal;
+
+      const formData = {
+        systemName: sysName,
+        category: document.getElementById('category').value,
+        content: document.getElementById('content').value,
+        imageUrl: document.getElementById('imageUrl').value
+      };
+
+      if (!formData.systemName || !formData.category || !formData.content) {
+        showMsg('⚠️ 請填寫系統名稱、功能分類與內容說明！', false);
+        return;
+      }
+
+      showMsg('⏳ 正在寫入試算表...', true);
+
+      google.script.run.withSuccessHandler(function(res) {
+        if (res.success) {
+          showMsg(res.message, true);
+          document.getElementById('category').value = '';
+          document.getElementById('content').value = '';
+          document.getElementById('imageUrl').value = '';
+        } else {
+          showMsg(res.message, false);
+        }
+      }).saveQAFromSidebar(formData);
+    }
+
+    function showMsg(text, isSuccess) {
+      const msg = document.getElementById('msg');
+      msg.className = isSuccess ? 'success' : 'error';
+      msg.innerText = text;
+      msg.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
