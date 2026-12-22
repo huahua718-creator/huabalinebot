@@ -20,14 +20,14 @@ const HUMAN_MODE_TIMEOUT_MS = 12 * 60 * 60 * 1000; // 12 小時自動恢復 AI �
 
 // 統一試算表 ID（由 GAS Script Properties 設定 SPREADSHEET_ID）
 const SPREADSHEET_ID = SCRIPT_PROPS['SPREADSHEET_ID'] || '';
-const PORTAL_WEB_URL = 'https://huahua-tools-portal.vercel.app';
+const PORTAL_WEB_URL = OFFICIAL_PORTAL_URL;
 // 若已建立 LINE LIFF App，可於 GAS Script Properties 設定 LIFF_ID
 const LIFF_ID = SCRIPT_PROPS['LIFF_ID'] || '2012739663-SWEEOIId';
 const PORTAL_LIFF_URL = LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : PORTAL_WEB_URL;
-// LINE Bot 對外發送之所有「華爸的數位工具」入口連結統一使用 LIFF 連結
-const PORTAL_URL = PORTAL_LIFF_URL;
-// 期間限定：專屬照片刮刮樂（聖誕限定版）LIFF 入口與聖誕風格開關
-const CHRISTMAS_PORTAL_CARD = true;
+// LINE Bot 對外發送之工具總入口統一對齊 huabamagic.com
+const PORTAL_URL = OFFICIAL_PORTAL_URL;
+// 期間限定：聖誕刮刮樂 2026-12-25 到期後自動切換下一季節活動
+const CHRISTMAS_PORTAL_CARD = isChristmasEventActive_();
 const SCRATCH_CARD_LIFF_ID = SCRIPT_PROPS['SCRATCH_CARD_LIFF_ID'] || '2012966023-6sNt2hVz';
 const SCRATCH_CARD_LIFF_URL = SCRIPT_PROPS['SCRATCH_CARD_LIFF_URL'] || `https://liff.line.me/${SCRATCH_CARD_LIFF_ID}`;
 const SCRATCH_CARD_GAS_API_URL = SCRIPT_PROPS['SCRATCH_CARD_GAS_API_URL'] || '';
@@ -166,25 +166,26 @@ function doPost(e) {
     // ⚡ 1. 取得用戶稱呼（快取優先，消除重複 LINE Profile API 延遲）
     const userName = getUserDisplayNameCached(userId);
 
+    // ⚡ 2. 處理封鎖／取消好友 (unfollow) — 量測封鎖率
+    if (event.type === 'unfollow') {
+      recordBotMetric_('unfollow', 'user_unfollow', userId);
+      return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }));
+    }
+
     // ⚡ 2. 處理加入好友 (follow)
     if (event.type === 'follow') {
       setUserHumanMode_(userId, false, userName);
       registerOrUpdateUser(userId, userName);
-      const availableSystems = getDynamicSystems();
+      recordBotMetric_('follow', 'new_friend', userId);
+      const seasonal = getActiveSeasonalEvent_();
       const welcomeMsg =
-        `👋 您好 ${userName} 老師！歡迎使用「華爸的數位工具」客服小幫手！\n\n` +
-        `本機器人主要協助您：\n` +
-        `1️⃣ 介紹各分享系統的功能特色\n` +
-        `2️⃣ 解答日常操作注意事項\n` +
-        `3️⃣ 直接留言給管理員（華爸）\n\n` +
-        `🌐 若要線上體驗、下載範本或自行設定／設置工具，請前往網頁入口：\n${PORTAL_URL}\n` +
-        `🎄【期間限定】首張卡片推出「專屬照片刮刮樂（聖誕限定）」，歡迎直接點開做一張送給朋友！\n\n` +
-        `請點選下方卡片選擇想體驗的活動或系統：`;
-      if (availableSystems.length > 0) {
-        replySystemMenu(replyToken, welcomeMsg, availableSystems);
-      } else {
-        replyMessage(replyToken, welcomeMsg);
-      }
+        `👋 您好 ${userName} 老師！歡迎加入「華爸的數位工具」官方帳號（@386strll）！\n\n` +
+        `本帳號定位為「工具回訪與更新通知通道」（每月最多推播 1～2 次，不常打擾）：\n` +
+        `🧰 全部免費工具總入口：${OFFICIAL_PORTAL_URL}\n` +
+        `📖 完整設定教學：請見各專案 GitHub README\n` +
+        `🎉 本期季節活動：${seasonal.title}（${seasonal.badge}）\n\n` +
+        `直接點下方六格圖文選單，或輸入關鍵字（OMR、大屏、投屏、物理、實驗室、遊戲、舞台、許願池）即可快速取得連結！`;
+      replyQuickButtons(replyToken, welcomeMsg, ['工具入口', '本週更新', '許願池', '季節活動', '常見問題', '關於華爸']);
       return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
     }
 
@@ -258,7 +259,26 @@ function doPost(e) {
    👉 \`靜默名單\`（查看目前不自動回覆的使用者）
    👉 \`結案:姓名\`（或 \`結案:姓名:補充通知\`，提早恢復 AI）`;
 
-        replyQuickButtons(replyToken, adminCommandMenu, ["日報", "客服日報", "作品日報", "待處理"]);
+        replyQuickButtons(replyToken, adminCommandMenu + "\n\n8. 🌐 **官方帳號維護**：\n   👉 `週報`（許願池每週彙整）｜`月報`（推播/點擊/許願/封鎖率）｜`對齊新網址`（QA/Projects 舊連結轉換）", ["日報", "週報", "月報", "對齊新網址"]);
+        return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+      }
+
+      if (userMessage === "週報" || userMessage === "許願週報") {
+        const weeklyReport = sendWeeklyFeedbackDigest_({ pushToAdmin: false });
+        replyMessage(replyToken, weeklyReport);
+        return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+      }
+
+      if (userMessage === "月報" || userMessage === "成效") {
+        const monthlyReport = getBotMonthlyMetricsReport_();
+        replyMessage(replyToken, monthlyReport);
+        return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+      }
+
+      if (userMessage === "對齊新網址") {
+        const migRes = migrateQASheetUrlsToHuabamagic_();
+        clearQACache();
+        replyMessage(replyToken, migRes.message);
         return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
       }
 
@@ -453,18 +473,82 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
     }
 
-    // 期間限定快捷入口：直接輸入刮刮樂關鍵字立即回傳專屬入口卡片
-    if (["刮刮樂", "聖誕刮刮樂", "照片刮刮樂", "專屬照片刮刮樂"].includes(userMessage)) {
+    // 六格圖文選單：本週更新
+    if (userMessage === "本週更新") {
       userCache.remove(userId + '_state');
       setUserHumanMode_(userId, false, userName);
-      replyScratchCardOnly_(replyToken);
+      recordBotMetric_('keyword_click', '本週更新', userId);
+      replyQuickButtons(replyToken, buildWeeklyUpdatesReply_(), ['工具入口', '許願池', '季節活動', '常見問題']);
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+    }
+
+    // 六格圖文選單：許願池（輸入內容後同步寫入 Feedback & Wishes，並回報華爸新工具線索）
+    if (userState === 'WAITING_WISH_MSG') {
+      if (userMessage === "取消") {
+        userCache.remove(userId + '_state');
+        replyQuickButtons(replyToken, "已取消許願輸入。", ['工具入口', '本週更新', '常見問題']);
+        return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+      }
+      userCache.remove(userId + '_state');
+      const nowStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss');
+      logFeedback(userId, userName, '許願池 (LINE)', userMessage);
+      try {
+        const ss = getAppSpreadsheet();
+        const wSheet = getOrCreateWishesSheet_(ss);
+        wSheet.appendRow([nowStr, userName || '熱血老師', 'teacher', userMessage.slice(0, 150), '', userId, 'open']);
+      } catch (e) {}
+      recordBotMetric_('wish_submit', 'line_wish', userId);
+      if (ADMIN_USER_ID) {
+        try {
+          pushMessage(
+            ADMIN_USER_ID,
+            `💡【許願池新工具線索 — LINE 回報】\n👤 老師：${userName}\n💬 內容：\n${userMessage}\n\n（已同步寫入 Feedback 與 Wishes 分頁，將納入本週許願彙整）`
+          );
+        } catch (e) {}
+      }
+      replyQuickButtons(
+        replyToken,
+        `🌟 收到您的許願了！\n已記錄至許願池並轉交華爸評估，我們每週會彙整大家的心願並優先開發最常被敲碗的工具！\n\n🧰 先逛逛現有免費工具：${OFFICIAL_PORTAL_URL}`,
+        ['工具入口', '本週更新', '常見問題']
+      );
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+    }
+
+    if (userMessage === "許願池" || userMessage === "許願") {
+      userCache.put(userId + '_state', 'WAITING_WISH_MSG', 300);
+      setUserHumanMode_(userId, false, userName);
+      recordBotMetric_('keyword_click', '許願池', userId);
+      replyQuickButtons(
+        replyToken,
+        `🌟【華爸工具許願池】\n請直接輸入您想要的新教學／班務工具想法，或想改善的功能（輸入「取消」可退出）：\n\n• 新工具線索會即時回報給華爸\n• 每週彙整回饋，採用後將公開回覆\n• 也可以到網頁許願牆查看大家的心願：${OFFICIAL_PORTAL_URL}`,
+        ['取消', '工具入口', '本週更新']
+      );
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
+    }
+
+    // 六格選單與七大工具子網域關鍵字極速回覆（0.3 秒直出，對齊 *.huabamagic.com）
+    const kwMatch = matchToolKeywordReply_(userMessage);
+    if (kwMatch) {
+      userCache.remove(userId + '_state');
+      setUserHumanMode_(userId, false, userName);
+      recordBotMetric_('keyword_click', kwMatch.metricLabel || kwMatch.matchedKey, userId);
+      if (kwMatch.matchedKey === 'menu_seasonal') {
+        if (kwMatch.seasonalEvent && kwMatch.seasonalEvent.key === 'christmas_scratch') {
+          replyScratchCardOnly_(replyToken);
+        } else {
+          replyQuickButtons(replyToken, kwMatch.text, kwMatch.quickButtons);
+        }
+      } else {
+        replyQuickButtons(replyToken, kwMatch.text, kwMatch.quickButtons);
+      }
       return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
     }
 
     // 互動遊戲快捷入口：直接輸入默契遊戲關鍵字立即回傳專屬入口卡片
-    if (["默契遊戲", "默契大考驗", "雙人默契", "雙人默契大考驗", "夫妻互動遊戲", "夫妻默契"].includes(userMessage)) {
+    if (["夫妻互動遊戲", "夫妻默契"].includes(userMessage)) {
       userCache.remove(userId + '_state');
       setUserHumanMode_(userId, false, userName);
+      recordBotMetric_('keyword_click', 'couple_game', userId);
       replyCoupleSyncOnly_(replyToken);
       return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
     }
@@ -587,8 +671,11 @@ function doPost(e) {
 
       replyQuickButtons(replyToken, aiResponse.replyText, dynamicButtons, aiResponse.imageUrl);
     } else {
-      const notice = `老師您好！若需設定、設置或取得專案資源，請使用 LINE 打開網頁入口（可完整體驗互動功能喔！）：\n${PORTAL_URL}\n\n若為操作問題，已為您記錄並將於每日彙整時段（08:00 / 20:00）轉達管理員（華爸），也可直接點選「留言給管理員」補充說明喔！`;
-      replyQuickButtons(replyToken, notice, ["切換系統", "留言給管理員"]);
+      const notice =
+        `老師您好！這個問題目前在工具手冊中查不到確切解答，為了不給您錯誤資訊，歡迎點下方「許願池」告訴華爸您的需求或疑問！\n\n` +
+        `🧰 全部免費工具總入口：${OFFICIAL_PORTAL_URL}\n` +
+        `📖 完整設定教學請參考各專案 GitHub README；若需人工協助也可點「留言給管理員」。`;
+      replyQuickButtons(replyToken, notice, ["許願池", "工具入口", "留言給管理員"]);
       recordAdminNotice_({
         userId: userId,
         userName: userName,
@@ -637,7 +724,7 @@ function getQADataCached() {
     const img = String(data[i][3] || '').trim();
 
     if (sys && content) {
-      list.push({ system: sys, category: cat, content: content, imageUrl: img });
+      list.push({ system: sys, category: cat, content: normalizeToolUrls_(content), imageUrl: img });
     }
   }
 
@@ -802,16 +889,20 @@ function callGeminiFast(userMessage, qaContext, currentSystem, userName) {
   const partnerGreeting = userName ? `${userName} 老師` : "老師";
 
   const systemInstruction = [
-    '你是「華爸的數位工具」官方 LINE 客服機器人「華爸助手」。',
+    '你是「華爸的數位工具」官方 LINE 工具帳號（@386strll）的 AI 客服助手。',
     `正在對話的對象為：【${partnerGreeting}】。`,
     `詢問的系統：【${currentSystem || '華爸的數位工具（未指定單一系統）'}】。`,
     '',
-    '【客服職責與回答規範】：',
-    `1. 開頭請親切問候：「${partnerGreeting}您好！」維持專業、同理心且溫暖的口吻。`,
-    '2. 本客服專注於「介紹系統功能」、「回答操作注意事項與排雷」與「引導留言給管理員」。',
-    `3. 若使用者詢問「如何設定、設置環境、部署安裝、複製試算表、取得程式碼或線上體驗／試用連結」，請勿編造冗長步驟，請親切引導對方前往「華爸的數位工具」網頁入口（${PORTAL_URL}）點選對應工具查看與開啟，並務必提醒：「請使用 LINE 直接打開入口網站，可以完整體驗 3D 化身同逛、互動表情、按讚與許願推播等完整互動功能喔！」；若有進一步需求，可點選下方「留言給管理員」聯繫華爸。`,
-    '4. 其他功能與操作疑問請嚴格依據提供的【微知識切片】回答，優先使用明確數值、預設值與按鈕名稱，條理分明控制在 150～250 字以內，方便手機閱讀；若提及入口網站，也請順帶提醒使用 LINE 打開入口網站可完整體驗互動功能。',
-    '5. 【誠實邊界】：若【微知識切片】中完全找不到與問題相關的明確解答，請務必回傳 {"isHandled": false, "replyText": "", "reason": "手冊無對應解答"}，嚴禁猜測或編造不存在的功能、密碼與操作步驟。',
+    '【官方帳號定位與權威工具網址（嚴禁編造或使用舊 vercel 連結）】：',
+    '本官方帳號定位為「回訪與更新通知通道」，不是完整教學文件庫；完整設定教學在各專案 GitHub README，所有工具統一入口在 https://huabamagic.com。',
+    buildAuthoritativeToolsPrompt_(),
+    '',
+    '【客服職責與防幻覺規範】：',
+    `1. 開頭請親切問候：「${partnerGreeting}您好！」維持專業、簡潔且溫暖的口吻，控制在 120～220 字以內方便手機閱讀。`,
+    '2. 回答時請附上上方對應的正確 *.huabamagic.com 工具連結（不可輸出任何舊版臨時網域）。',
+    '3. 若詢問詳細安裝或設定步驟，簡要回覆重點並引導至 https://huabamagic.com 或該專案 GitHub README。',
+    '4. 嚴格禁止提及或導流至任何魔術道具商店／魔術道具入口（魔術道具與本工具帳號分開經營）。',
+    '5. 【嚴格防幻覺邊界】：只能依據【參考微知識手冊】與上方權威工具表回答；若找不到明確解答，或使用者詢問尚未開發的功能，請務必回傳 {"isHandled": false, "replyText": "", "reason": "手冊無對應解答"}，由系統引導至「許願池」，絕不猜測或編造不存在的功能與操作步驟。',
     '6. 嚴格以合法 JSON 格式回傳，格式：{"isHandled": true, "replyText": "回答文字", "reason": ""}'
   ].join('\n');
 
@@ -1338,7 +1429,7 @@ function buildContactAdminBubble_() {
       contents: [
         {
           type: 'text',
-          text: '遇到操作問題、想提出功能建議，或有研習分享／魔術表演邀約，歡迎直接留言給管理員（華爸）！',
+          text: '遇到工具操作問題、想許願新功能，或有研習分享／魔術表演邀約，歡迎直接留言給管理員（華爸）！',
           size: 'xs',
           color: '#475569',
           wrap: true
@@ -1392,8 +1483,12 @@ function replySystemMenu(replyToken, text, systems) {
     grouped[zoneKey].push(sys);
   });
 
-  // 卡片排序：1. 入口網站 → 2. 刮刮樂 → 3. 默契遊戲 → 各領域系統 → 聯絡華爸
-  const bubbles = [buildPortalEntryBubble_(), buildScratchCardBubble_(), buildCoupleSyncBubble_()];
+  // 卡片排序：1. 入口網站 → 2. 季節活動（2026-12-25 到期自動切換） → 各領域系統 → 聯絡華爸
+  const bubbles = [buildPortalEntryBubble_()];
+  if (isChristmasEventActive_()) {
+    bubbles.push(buildScratchCardBubble_());
+  }
+  bubbles.push(buildCoupleSyncBubble_());
   zoneMeta.forEach(z => {
     const list = grouped[z.key];
     for (let i = 0; i < list.length; i += 4) {
@@ -1407,18 +1502,19 @@ function replySystemMenu(replyToken, text, systems) {
 
   const flexMessage = {
     type: 'flex',
-    altText: '華爸的數位工具｜入口網站、聖誕刮刮樂與雙人默契遊戲選單',
+    altText: '華爸的數位工具｜huabamagic.com 工具入口與選單',
     contents: {
       type: 'carousel',
       contents: bubbles.slice(0, 12)
     },
     quickReply: {
       items: [
-        { type: 'action', action: { type: 'uri', label: '🏫 開啟像素校園', uri: PORTAL_LIFF_URL } },
-        { type: 'action', action: { type: 'uri', label: '🎄 聖誕刮刮樂', uri: SCRATCH_CARD_LIFF_URL } },
-        { type: 'action', action: { type: 'uri', label: '💘 默契大考驗', uri: COUPLE_GAME_LIFF_URL } },
-        { type: 'action', action: { type: 'message', label: '📩 留言給管理員', text: '留言給管理員' } },
-        { type: 'action', action: { type: 'message', label: '🔄 重新顯示選單', text: '切換系統' } }
+        { type: 'action', action: { type: 'uri', label: '🧰 工具入口', uri: OFFICIAL_PORTAL_URL } },
+        { type: 'action', action: { type: 'message', label: '🆕 本週更新', text: '本週更新' } },
+        { type: 'action', action: { type: 'message', label: '🌟 許願池', text: '許願池' } },
+        { type: 'action', action: { type: 'message', label: '🎉 季節活動', text: '季節活動' } },
+        { type: 'action', action: { type: 'message', label: '❓ 常見問題', text: '常見問題' } },
+        { type: 'action', action: { type: 'message', label: '👨‍🏫 關於華爸', text: '關於華爸' } }
       ]
     }
   };
@@ -3767,8 +3863,240 @@ function onOpen() {
       .addItem('⏰ 設定每日 08:00 / 20:00 彙整排程', 'runSetupAdminDigestTriggersFromMenu')
       .addItem('📬 立即寄送管理員彙整報告', 'runSendAdminDigestFromMenu')
       .addItem('📊 立即發送 LINE 每日營運日報', 'runSendDailyLineReportFromMenu')
+      .addSeparator()
+      .addItem('🌐 對齊 QA/Projects 新網址 (*.huabamagic.com)', 'runMigrateToolUrlsFromMenu')
+      .addItem('🌟 執行本週許願池彙整 (Feedback)', 'runSendWeeklyFeedbackDigestFromMenu')
+      .addItem('📈 查看本月成效與封鎖率月報', 'runShowMonthlyMetricsFromMenu')
       .addToUi();
   } catch (e) {}
+}
+
+function runMigrateToolUrlsFromMenu() {
+  const res = migrateQASheetUrlsToHuabamagic_();
+  clearQACache();
+  try { SpreadsheetApp.getUi().alert(res.message); } catch (e) {}
+}
+
+function runSendWeeklyFeedbackDigestFromMenu() {
+  const report = sendWeeklyFeedbackDigest_({ pushToAdmin: true });
+  try { SpreadsheetApp.getUi().alert(report); } catch (e) {}
+}
+
+function runShowMonthlyMetricsFromMenu() {
+  const report = getBotMonthlyMetricsReport_();
+  try { SpreadsheetApp.getUi().alert(report); } catch (e) {}
+}
+
+/**
+ * 批次將 Google 試算表 QA 與 Projects 分頁中的舊版臨時連結對齊為 *.huabamagic.com
+ */
+function migrateQASheetUrlsToHuabamagic_() {
+  const ss = getAppSpreadsheet();
+  const targetTabs = ['QA', 'Projects'];
+  let replacedCells = 0;
+  targetTabs.forEach(tabName => {
+    const sheet = ss.getSheetByName(tabName);
+    if (!sheet) return;
+    const range = sheet.getDataRange();
+    const values = range.getValues();
+    let changed = false;
+    for (let r = 1; r < values.length; r++) {
+      for (let c = 0; c < values[r].length; c++) {
+        const val = values[r][c];
+        if (typeof val === 'string' && val.indexOf('http') !== -1) {
+          const next = normalizeToolUrls_(val);
+          if (next !== val) {
+            values[r][c] = next;
+            replacedCells++;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) range.setValues(values);
+  });
+  return {
+    status: 'ok',
+    replacedCells: replacedCells,
+    message: `✅ 網址對齊完成！共更新 ${replacedCells} 個舊連結儲存格為 *.huabamagic.com。`
+  };
+}
+
+/**
+ * 本週更新摘要（讀取 Wishes 已完工項目＋近期更新，引導回訪 huabamagic.com）
+ */
+function buildWeeklyUpdatesReply_() {
+  const lines = [];
+  try {
+    const ss = getAppSpreadsheet();
+    const wSheet = ss.getSheetByName('Wishes');
+    if (wSheet) {
+      const wData = wSheet.getDataRange().getValues();
+      for (let i = wData.length - 1; i >= 1 && lines.length < 3; i--) {
+        const status = String(wData[i][6] || '').trim().toLowerCase();
+        const content = String(wData[i][3] || '').trim();
+        if (status === 'done' && content) {
+          lines.push(`✨ 已完工許願：${content.slice(0, 36)}`);
+        }
+      }
+    }
+  } catch (e) {}
+
+  const highlightBlock = lines.length > 0
+    ? lines.join('\n')
+    : '• 全系列工具全面啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務、物理模擬與探究實驗室持續優化中';
+
+  return (
+    `🆕【本週更新快報】\n\n` +
+    `${highlightBlock}\n\n` +
+    `🧰 立即開啟全部工具：${OFFICIAL_PORTAL_URL}\n` +
+    `💡 有新功能想法？點下方「許願池」告訴華爸！`
+  );
+}
+
+/**
+ * 許願池每週彙整（Feedback ＋ Wishes 近 7 天整理，供採用公開回覆與追蹤新工具線索）
+ */
+function sendWeeklyFeedbackDigest_(options) {
+  const opts = options || {};
+  const ss = getAppSpreadsheet();
+  const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const leads = [];
+  const feedbacks = [];
+
+  const fSheet = ss.getSheetByName('Feedback');
+  if (fSheet) {
+    const fData = fSheet.getDataRange().getValues();
+    for (let i = fData.length - 1; i >= 1; i--) {
+      const ts = fData[i][0];
+      const ms = ts instanceof Date ? ts.getTime() : new Date(String(ts || '').replace(/-/g, '/')).getTime();
+      if (isNaN(ms) || ms < cutoffMs) continue;
+      const nick = String(fData[i][2] || '老師').trim();
+      const sys = String(fData[i][3] || '').trim();
+      const msg = String(fData[i][4] || '').trim();
+      if (!msg) continue;
+      if (/想要|許願|希望|新增|開發|工具/.test(msg) || /許願/.test(sys)) {
+        leads.push(`• [${nick}] ${msg.slice(0, 60)}`);
+      } else {
+        feedbacks.push(`• [${nick}/${sys}] ${msg.slice(0, 60)}`);
+      }
+    }
+  }
+
+  const report =
+    `🌟【本週許願與回饋彙整（近 7 天）】\n` +
+    `💡 新工具線索 (${leads.length} 則)：\n${leads.slice(0, 8).join('\n') || '（本週無新工具線索）'}\n\n` +
+    `💬 一般回饋建議 (${feedbacks.length} 則)：\n${feedbacks.slice(0, 8).join('\n') || '（本週無一般回饋）'}\n\n` +
+    `📢 提醒：採用後請於「許願完工:列號:說明」或下期月報公開回覆大家！`;
+
+  if (opts.pushToAdmin !== false && ADMIN_USER_ID) {
+    try { pushMessage(ADMIN_USER_ID, report); } catch (e) {}
+  }
+  return report;
+}
+
+/**
+ * 記錄 Bot 成效指標（Metrics 分頁：連結點擊、許願提交、許願回覆、推播、加入/封鎖）
+ */
+function recordBotMetric_(eventType, label, rawUserId) {
+  try {
+    const ss = getAppSpreadsheet();
+    let mSheet = ss.getSheetByName('Metrics');
+    if (!mSheet) {
+      mSheet = ss.insertSheet('Metrics');
+      mSheet.appendRow(['Timestamp', 'Month', 'EventType', 'Label', 'UserHash']);
+      mSheet.setFrozenRows(1);
+    }
+    const now = new Date();
+    const ts = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss');
+    const ym = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM');
+    const uidHash = rawUserId ? hashVisitorPublicId_(rawUserId) : 'anon';
+    mSheet.appendRow([ts, ym, String(eventType || ''), String(label || '').slice(0, 60), uidHash]);
+  } catch (e) {}
+}
+
+/**
+ * 產出本月成效量測報告（推播次數守門、連結點擊、許願回覆、封鎖率）
+ */
+function getBotMonthlyMetricsReport_() {
+  const ym = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM');
+  const props = PropertiesService.getScriptProperties();
+  const broadcastCount = parseInt(props.getProperty('BROADCAST_COUNT_' + ym) || '0', 10) || 0;
+  let clicks = 0, wishes = 0, wishReplies = 0, follows = 0, unfollows = 0;
+
+  try {
+    const ss = getAppSpreadsheet();
+    const mSheet = ss.getSheetByName('Metrics');
+    if (mSheet) {
+      const data = mSheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][1] || '').trim() !== ym) continue;
+        const type = String(data[i][2] || '').trim();
+        if (type === 'keyword_click') clicks++;
+        else if (type === 'wish_submit') wishes++;
+        else if (type === 'wish_reply') wishReplies++;
+        else if (type === 'follow') follows++;
+        else if (type === 'unfollow') unfollows++;
+      }
+    }
+  } catch (e) {}
+
+  const denom = Math.max(1, follows + unfollows);
+  const blockRate = ((unfollows / denom) * 100).toFixed(1);
+  return (
+    `📈【${ym} 工具官方帳號成效月報】\n` +
+    `📣 本月推播：${broadcastCount} / ${MAX_MONTHLY_BROADCASTS} 次（守「不常打擾」承諾）\n` +
+    `🔗 工具關鍵字／連結點擊：${clicks} 次\n` +
+    `🌟 許願提交：${wishes} 則｜公開／完工回覆：${wishReplies} 則\n` +
+    `👋 新增好友：${follows}｜🚫 封鎖退訂：${unfollows}（本月變動封鎖率 ${blockRate}%）`
+  );
+}
+
+/**
+ * 每月推播守門函式（強制每月最多 2 次，避免打擾老師）
+ */
+function sendMonthlyBroadcast_(text, options) {
+  const opts = options || {};
+  const ym = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM');
+  const props = PropertiesService.getScriptProperties();
+  const key = 'BROADCAST_COUNT_' + ym;
+  const used = parseInt(props.getProperty(key) || '0', 10) || 0;
+  const gate = canSendMonthlyBroadcast_(used, opts.force === true);
+  if (!gate.allowed) {
+    return { status: 'blocked', message: gate.reason };
+  }
+  const res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/broadcast', {
+    method: 'post',
+    headers: {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Authorization': 'Bearer ' + LINE_ACCESS_TOKEN
+    },
+    payload: JSON.stringify({ messages: [{ type: 'text', text: normalizeToolUrls_(text) }] }),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) {
+    return { status: 'error', code: res.getResponseCode(), message: res.getContentText() };
+  }
+  props.setProperty(key, String(used + 1));
+  recordBotMetric_('broadcast_sent', ym, 'admin');
+  return { status: 'ok', monthCount: used + 1, remaining: Math.max(0, MAX_MONTHLY_BROADCASTS - (used + 1)) };
+}
+
+/**
+ * 建立官方六格圖文選單（透過 LINE Messaging API 建立結構，回傳 richMenuId 供上傳圖片並設為預設）
+ */
+function createOfficialRichMenu6Grid_() {
+  const config = buildRichMenu6GridConfig_();
+  const res = UrlFetchApp.fetch('https://api.line.me/v2/bot/richmenu', {
+    method: 'post',
+    headers: {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Authorization': 'Bearer ' + LINE_ACCESS_TOKEN
+    },
+    payload: JSON.stringify(config),
+    muteHttpExceptions: true
+  });
+  return { code: res.getResponseCode(), body: res.getContentText(), config: config };
 }
 
 function runSetupAdminDigestTriggersFromMenu() {
