@@ -20,14 +20,14 @@ const HUMAN_MODE_TIMEOUT_MS = 12 * 60 * 60 * 1000; // 12 小時自動恢復 AI �
 
 // 統一試算表 ID（由 GAS Script Properties 設定 SPREADSHEET_ID）
 const SPREADSHEET_ID = SCRIPT_PROPS['SPREADSHEET_ID'] || '';
-const PORTAL_WEB_URL = OFFICIAL_PORTAL_URL;
+const PORTAL_WEB_URL = 'https://huabamagic.com';
 // 若已建立 LINE LIFF App，可於 GAS Script Properties 設定 LIFF_ID
 const LIFF_ID = SCRIPT_PROPS['LIFF_ID'] || '2012739663-SWEEOIId';
 const PORTAL_LIFF_URL = LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : PORTAL_WEB_URL;
 // LINE Bot 對外發送之工具總入口統一對齊 huabamagic.com
-const PORTAL_URL = OFFICIAL_PORTAL_URL;
-// 期間限定：聖誕刮刮樂 2026-12-25 到期後自動切換下一季節活動
-const CHRISTMAS_PORTAL_CARD = isChristmasEventActive_();
+const PORTAL_URL = PORTAL_WEB_URL;
+// 期間限定：聖誕刮刮樂 2026-12-25 到期後自動切換下一季節活動（避免跨檔 top-level TDZ，使用函式動態判斷）
+const CHRISTMAS_PORTAL_CARD = Date.now() <= new Date('2026-12-25T23:59:59+08:00').getTime();
 const SCRATCH_CARD_LIFF_ID = SCRIPT_PROPS['SCRATCH_CARD_LIFF_ID'] || '2012966023-6sNt2hVz';
 const SCRATCH_CARD_LIFF_URL = SCRIPT_PROPS['SCRATCH_CARD_LIFF_URL'] || `https://liff.line.me/${SCRATCH_CARD_LIFF_ID}`;
 const SCRATCH_CARD_GAS_API_URL = SCRIPT_PROPS['SCRATCH_CARD_GAS_API_URL'] || '';

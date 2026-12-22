@@ -6,11 +6,11 @@
  * ============================================================================
  */
 
-const OFFICIAL_PORTAL_URL = 'https://huabamagic.com';
-const CHRISTMAS_EVENT_EXPIRY_ISO = '2026-12-25T23:59:59+08:00';
-const MAX_MONTHLY_BROADCASTS = 2;
+var OFFICIAL_PORTAL_URL = 'https://huabamagic.com';
+var CHRISTMAS_EVENT_EXPIRY_ISO = '2026-12-25T23:59:59+08:00';
+var MAX_MONTHLY_BROADCASTS = 2;
 
-const TOOL_CATALOG = [
+var TOOL_CATALOG = [
   {
     key: 'omr',
     name: 'OMR 答案卡讀卡系統',
