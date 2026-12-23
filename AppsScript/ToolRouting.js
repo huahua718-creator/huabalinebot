@@ -292,6 +292,326 @@ function buildAuthoritativeToolsPrompt_() {
   ].join('\n');
 }
 
+/**
+ * 建構六格圖文選單對應之 6 張精美 LINE Flex Message 卡片
+ * @param {string} cardKey 'tools' | 'weekly' | 'wish' | 'seasonal' | 'faq' | 'about'
+ * @param {Object} options { nowDate, scriptProps, weeklyHighlights }
+ */
+function buildMenuActionCard_(cardKey, options) {
+  var opts = options || {};
+  var nowDate = opts.nowDate;
+  var scriptProps = opts.scriptProps;
+
+  if (cardKey === 'tools') {
+    var toolButtons = TOOL_CATALOG.map(function (t) {
+      return {
+        type: 'button',
+        style: 'secondary',
+        height: 'sm',
+        action: {
+          type: 'uri',
+          label: t.name.slice(0, 20),
+          uri: t.url
+        }
+      };
+    });
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#D97706',
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: 'MAIN PORTAL', size: 'xxs', color: '#FEF3C7', weight: 'bold' },
+          { type: 'text', text: '🧰 華爸的數位工具入口', size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs' }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: '全部免費免安裝，點選下方子網域直達：', size: 'xs', color: '#475569', wrap: true, margin: 'none' }
+        ].concat(toolButtons)
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        paddingAll: '12px',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#0F172A',
+            height: 'sm',
+            action: { type: 'uri', label: '🚀 開啟 huabamagic.com', uri: OFFICIAL_PORTAL_URL }
+          }
+        ]
+      }
+    };
+  }
+
+  if (cardKey === 'weekly') {
+    var highlights = Array.isArray(opts.weeklyHighlights) && opts.weeklyHighlights.length > 0
+      ? opts.weeklyHighlights.join('\n')
+      : '• 全系列工具啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務與物理實驗室持續優化\n• 每週彙整許願池回饋，優先開發熱門需求';
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#0284C7',
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: 'WEEKLY UPDATE', size: 'xxs', color: '#E0F2FE', weight: 'bold' },
+          { type: 'text', text: '🆕 本週更新快報', size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs' }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: highlights, size: 'xs', color: '#1E293B', wrap: true },
+          { type: 'text', text: '📖 完整更新與教學請見各專案 GitHub README', size: 'xxs', color: '#64748B', wrap: true, margin: 'md' }
+        ]
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        paddingAll: '12px',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#0284C7',
+            height: 'sm',
+            action: { type: 'uri', label: '🧰 前往 huabamagic.com', uri: OFFICIAL_PORTAL_URL }
+          },
+          {
+            type: 'button',
+            style: 'secondary',
+            height: 'sm',
+            action: { type: 'message', label: '🌟 前往許願池', text: '許願池' }
+          }
+        ]
+      }
+    };
+  }
+
+  if (cardKey === 'wish') {
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#DB2777',
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: 'WISH POOL', size: 'xxs', color: '#FCE7F3', weight: 'bold' },
+          { type: 'text', text: '🌟 華爸工具許願池', size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs' }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: '想要新的教學或班務自動化工具嗎？', size: 'sm', weight: 'bold', color: '#0F172A', wrap: true },
+          { type: 'text', text: '• 新工具線索會即時回報給華爸評估\n• 每週彙整回饋，採用後公開回覆\n• 也可到網頁許願牆查看大家的心願', size: 'xs', color: '#475569', wrap: true }
+        ]
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        paddingAll: '12px',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#DB2777',
+            height: 'sm',
+            action: { type: 'message', label: '✍️ 直接在 LINE 許願', text: '我要許願' }
+          },
+          {
+            type: 'button',
+            style: 'secondary',
+            height: 'sm',
+            action: { type: 'uri', label: '🌐 看網頁許願牆', uri: OFFICIAL_PORTAL_URL }
+          }
+        ]
+      }
+    };
+  }
+
+  if (cardKey === 'seasonal') {
+    var ev = getActiveSeasonalEvent_(nowDate, scriptProps);
+    var headerBg = ev.key === 'christmas_scratch' ? '#DC2626' : '#E11D48';
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: headerBg,
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: 'SEASONAL EVENT · ' + ev.badge, size: 'xxs', color: '#FEF2F2', weight: 'bold' },
+          { type: 'text', text: ev.title, size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs', wrap: true }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: ev.description, size: 'xs', color: '#334155', wrap: true }
+        ]
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        paddingAll: '12px',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: headerBg,
+            height: 'sm',
+            action: { type: 'uri', label: '🎉 立即體驗活動', uri: ev.url }
+          },
+          {
+            type: 'button',
+            style: 'secondary',
+            height: 'sm',
+            action: { type: 'uri', label: '🧰 看全部免費工具', uri: OFFICIAL_PORTAL_URL }
+          }
+        ]
+      }
+    };
+  }
+
+  if (cardKey === 'faq') {
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#059669',
+        paddingAll: '14px',
+        contents: [
+          { type: 'text', text: 'QUICK FAQ', size: 'xxs', color: '#D1FAE5', weight: 'bold' },
+          { type: 'text', text: '❓ 常見問題 FAQ', size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs' }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: '1️⃣ 免費免安裝：打開 huabamagic.com 即用。\n2️⃣ 完整教學：各專案原始碼與設定步驟在 GitHub README。\n3️⃣ 找不到功能或想提建議：請直接點下方「許願池」！', size: 'xs', color: '#1E293B', wrap: true }
+        ]
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        paddingAll: '12px',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#059669',
+            height: 'sm',
+            action: { type: 'uri', label: '🧰 開啟工具入口', uri: OFFICIAL_PORTAL_URL }
+          },
+          {
+            type: 'button',
+            style: 'secondary',
+            height: 'sm',
+            action: { type: 'message', label: '🌟 前往許願池', text: '許願池' }
+          }
+        ]
+      }
+    };
+  }
+
+  // about
+  return {
+    type: 'bubble',
+    size: 'kilo',
+    header: {
+      type: 'box',
+      layout: 'vertical',
+      backgroundColor: '#7C3AED',
+      paddingAll: '14px',
+      contents: [
+        { type: 'text', text: 'ABOUT HUABA', size: 'xxs', color: '#EDE9FE', weight: 'bold' },
+        { type: 'text', text: '👨‍🏫 關於華爸', size: 'md', weight: 'bold', color: '#FFFFFF', margin: 'xs' }
+      ]
+    },
+    body: {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'sm',
+      paddingAll: '16px',
+      contents: [
+        { type: 'text', text: '華爸，一位物理老師。\n「把時間還給教學，把魔法留給課堂」', size: 'sm', weight: 'bold', color: '#0F172A', wrap: true },
+        { type: 'text', text: '本帳號（@386strll）為免費工具回訪與更新通知通道，每月最多推播 1～2 次。歡迎教學研習分享與魔術表演邀約！', size: 'xs', color: '#475569', wrap: true }
+      ]
+    },
+    footer: {
+      type: 'box',
+      layout: 'vertical',
+      spacing: 'xs',
+      paddingAll: '12px',
+      contents: [
+        {
+          type: 'button',
+          style: 'primary',
+          color: '#7C3AED',
+          height: 'sm',
+          action: { type: 'message', label: '📩 留言／邀約華爸', text: '留言給管理員' }
+        },
+        {
+          type: 'button',
+          style: 'secondary',
+          height: 'sm',
+          action: { type: 'uri', label: '💻 GitHub 開源教學', uri: 'https://github.com/huahua718-creator' }
+        }
+      ]
+    }
+  };
+}
+
+/**
+ * 建構六格動作對應之 6 張橫滑 Flex Carousel 卡片（follow / 選單 / 主選單 一次展示）
+ */
+function buildSixCardCarousel_(options) {
+  var keys = ['tools', 'weekly', 'wish', 'seasonal', 'faq', 'about'];
+  return {
+    type: 'flex',
+    altText: '華爸的數位工具｜工具入口、本週更新、許願池、季節活動、常見問題與關於華爸',
+    contents: {
+      type: 'carousel',
+      contents: keys.map(function (k) { return buildMenuActionCard_(k, options); })
+    }
+  };
+}
+
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     OFFICIAL_PORTAL_URL,
@@ -304,6 +624,8 @@ if (typeof module === 'object' && module.exports) {
     normalizeToolUrls_,
     matchToolKeywordReply_,
     canSendMonthlyBroadcast_,
-    buildAuthoritativeToolsPrompt_
+    buildAuthoritativeToolsPrompt_,
+    buildMenuActionCard_,
+    buildSixCardCarousel_
   };
 }

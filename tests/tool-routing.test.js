@@ -90,6 +90,25 @@ test('Monthly broadcast guard enforces max 2 broadcasts per month', () => {
   assert.equal(Routing.canSendMonthlyBroadcast_(2, true).allowed, true);
 });
 
+test('Six menu actions all generate valid LINE Flex Message cards and 6-card carousel', () => {
+  const carousel = Routing.buildSixCardCarousel_({ nowDate: new Date('2026-12-22T12:00:00+08:00') });
+  assert.equal(carousel.type, 'flex');
+  assert.equal(carousel.contents.type, 'carousel');
+  assert.equal(carousel.contents.contents.length, 6);
+
+  carousel.contents.contents.forEach((bubble, idx) => {
+    assert.equal(bubble.type, 'bubble', `Card ${idx} must be a Flex bubble`);
+    assert.ok(bubble.header && bubble.body && bubble.footer, `Card ${idx} must have header/body/footer`);
+    const serialized = JSON.stringify(bubble);
+    assert.ok(!/vercel\.app/i.test(serialized), `Card ${idx} must not contain vercel.app`);
+    assert.ok(!/魔術道具賣場/.test(serialized), `Card ${idx} must not contain magic prop store`);
+  });
+
+  // Check seasonal card auto-switches after 2026-12-25
+  const expiredCard = Routing.buildMenuActionCard_('seasonal', { nowDate: new Date('2026-12-26T00:01:00+08:00') });
+  assert.ok(JSON.stringify(expiredCard).includes('默契大考驗'));
+});
+
 test('Repository code has zero legacy vercel.app URLs and keeps magic performance invite without magic-prop store', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'AppsScript', '程式碼.js'), 'utf8');
   assert.ok(!/vercel\.app/i.test(code), '程式碼.js must not contain legacy vercel.app URLs');
