@@ -109,9 +109,11 @@ test('Six menu actions all generate valid LINE Flex Message cards and 6-card car
   assert.ok(JSON.stringify(expiredCard).includes('默契大考驗'));
 });
 
-test('Repository code has zero legacy vercel.app URLs and keeps magic performance invite without magic-prop store', () => {
+test('Repository code has zero legacy vercel.app URLs, zero admin LINE push quota usage, and keeps magic performance invite', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'AppsScript', '程式碼.js'), 'utf8');
   assert.ok(!/vercel\.app/i.test(code), '程式碼.js must not contain legacy vercel.app URLs');
+  assert.ok(!/pushMessage\(\s*ADMIN_USER_ID/.test(code), 'Admin reports must use Email instead of LINE pushMessage');
+  assert.ok(code.includes('sendDailyAdminEmailReport_'), 'Should include consolidated daily email report');
   assert.ok(code.includes('研習分享／魔術表演邀約'), 'Contact bubble should keep magic performance invitation');
   assert.ok(!/魔術道具賣場/.test(code), '程式碼.js must not contain magic prop store links');
 });

@@ -505,13 +505,11 @@ function doPost(e) {
         wSheet.appendRow([nowStr, userName || '熱血老師', 'teacher', userMessage.slice(0, 150), '', userId, 'open']);
       } catch (e) {}
       recordBotMetric_('wish_submit', 'line_wish', userId);
-      if (ADMIN_USER_ID) {
-        try {
-          pushMessage(
-            ADMIN_USER_ID,
-            `💡【許願池新工具線索 — LINE 回報】\n👤 老師：${userName}\n💬 內容：\n${userMessage}\n\n（已同步寫入 Feedback 與 Wishes 分頁，將納入本週許願彙整）`
-          );
-        } catch (e) {}
+      if (ADMIN_EMAIL) {
+        sendAdminReportEmail_(
+          `💡【許願池新工具線索 — LINE】${userName}`,
+          `💡【許願池新工具線索 — LINE 回報】\n👤 老師：${userName}\n💬 內容：\n${userMessage}\n\n（已同步寫入 Feedback 與 Wishes 分頁，將納入本週許願彙整）`
+        );
       }
       replyQuickButtons(
         replyToken,
@@ -2292,7 +2290,7 @@ function setupAdminDigestTriggers() {
       .inTimezone('Asia/Taipei')
       .create();
 
-    // 20:00 Email 留言晚報 ＋ LINE 主站與客服晚報 ①
+    // 20:00 每日整合營運報告 Email（單封信整合全站＋客服＋作品＋月成效，不消耗 LINE 推播額度）
     ScriptApp.newTrigger('sendScheduledAdminDigest')
       .timeBased()
       .everyDays(1)
@@ -2301,16 +2299,7 @@ function setupAdminDigestTriggers() {
       .inTimezone('Asia/Taipei')
       .create();
 
-    // 21:00 LINE 互動作品與物理網晚報 ②（錯開 1 小時，避免單則過長）
-    ScriptApp.newTrigger('sendWorksDailyLineReport')
-      .timeBased()
-      .everyDays(1)
-      .atHour(21)
-      .nearMinute(0)
-      .inTimezone('Asia/Taipei')
-      .create();
-
-    return "✅ 已建立錯峰自動排程（台灣時間）！\n• 08:00：Email 留言早報（有待處理才寄）\n• 20:00：LINE 晚報①（3D入口網＋Bot客服）＋ Email 晚報\n• 21:00：LINE 晚報②（刮刮樂＋默契遊戲＋物理動畫網）";
+    return "✅ 已建立每日 Email 自動排程（台灣時間，0 LINE 推播額度消耗）！\n• 08:00：Email 留言早報（有待處理才寄）\n• 20:00：單封整合營運日報 Email（主站＋Bot客服＋作品＋成效）＋ 待處理留言晚報";
   } catch (e) {
     Logger.log("setupAdminDigestTriggers 失敗: " + e.message);
     return `❌ 建立排程失敗：${e.message}\n💡 若為首次使用觸發器權限，請於 Google 試算表點選上方選單「🚀 LINE Bot 工具 → ⏰ 設定每日 08:00 / 20:00 彙整排程」完成一次授權。`;
@@ -2776,19 +2765,66 @@ function buildDailyLineSummaryReport_(targetYmd, syncScratchStats) {
   );
 }
 
+/**
+ * 統一管理員 Email 報告寄送函式（全面取代 LINE pushMessage，零推播額度消耗）
+ */
+function sendAdminReportEmail_(subject, bodyText) {
+  if (!ADMIN_EMAIL) {
+    Logger.log('⚠️ 未設定 ADMIN_EMAIL，略過寄送管理員 Email：' + subject);
+    return false;
+  }
+  try {
+    MailApp.sendEmail({
+      to: ADMIN_EMAIL,
+      subject: String(subject || '【華爸的數位工具】系統報告'),
+      body: String(bodyText || '')
+    });
+    return true;
+  } catch (e) {
+    Logger.log('sendAdminReportEmail_ 失敗: ' + e.message);
+    return false;
+  }
+}
+
+/**
+ * 將今日全站總覽、客服明細、作品明細與本月成效整合為「單封 Email」寄送給管理員（零 LINE 推播消耗）
+ */
+function sendDailyAdminEmailReport_(options) {
+  const opts = options || {};
+  if (!ADMIN_EMAIL) return '⚠️ 尚未設定 ADMIN_EMAIL！';
+  const todayStr = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd");
+  const props = PropertiesService.getScriptProperties();
+  if (!opts.force && props.getProperty('LAST_ADMIN_DAILY_EMAIL_DATE') === todayStr) {
+    return `今日 (${todayStr}) 整合營運日報 Email 已寄出過。`;
+  }
+
+  const summaryBlock = buildDailyLineSummaryReport_();
+  const coreBlock = buildCoreDailyLineReport_(todayStr);
+  const worksBlock = buildWorksDailyLineReport_(todayStr, true);
+  const monthlyBlock = getBotMonthlyMetricsReport_();
+
+  const divider = '\n\n' + '========================================\n\n';
+  const fullBody = [
+    summaryBlock,
+    coreBlock,
+    worksBlock,
+    monthlyBlock,
+    `📋 Google 試算表後台：https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/edit\n🏫 工具入口網：${PORTAL_WEB_URL}`
+  ].join(divider);
+
+  const ok = sendAdminReportEmail_(`📊【華爸的數位工具】每日營運整合報告 (${todayStr})`, fullBody);
+  if (ok) {
+    props.setProperty('LAST_ADMIN_DAILY_EMAIL_DATE', todayStr);
+    Logger.log(`✅ 已寄出單封每日營運整合報告 Email 至 ${ADMIN_EMAIL} (${todayStr})`);
+    return `✅ 已將今日整合營運報告以單封 Email 寄送至 ${ADMIN_EMAIL}（零 LINE 推播額度消耗）！`;
+  }
+  return '❌ 寄送每日營運整合報告 Email 失敗，請檢查執行日誌。';
+}
+
 function maybeSendDailyLineReportOnceToday_() {
   try {
-    if (!ADMIN_USER_ID) return false;
-    const todayStr = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd");
-    const props = PropertiesService.getScriptProperties();
-    if (props.getProperty('LAST_LINE_DAILY_REPORT_DATE') === todayStr) {
-      return false;
-    }
-    const reportText = buildCoreDailyLineReport_(todayStr);
-    pushMessage(ADMIN_USER_ID, reportText);
-    props.setProperty('LAST_LINE_DAILY_REPORT_DATE', todayStr);
-    Logger.log(`✅ 已在 LINE Bot 發送 20:00 主站與客服晚報 (${todayStr})`);
-    return true;
+    const res = sendDailyAdminEmailReport_({ force: false });
+    return res.indexOf('✅') === 0;
   } catch (e) {
     Logger.log("maybeSendDailyLineReportOnceToday_ 失敗: " + e.message);
     return false;
@@ -2796,32 +2832,14 @@ function maybeSendDailyLineReportOnceToday_() {
 }
 
 /**
- * 每日 21:00 定時觸發：推送「互動作品與物理動畫網」晚報至管理員 LINE
+ * 保留舊觸發函式名稱相容（若仍有舊 21:00 排程觸發，會自動去重並改走單封 Email，不再消耗 LINE 推播）
  */
 function sendWorksDailyLineReport() {
-  try {
-    if (!ADMIN_USER_ID) return '⚠️ 尚未設定 ADMIN_USER_ID！';
-    const todayStr = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd");
-    const props = PropertiesService.getScriptProperties();
-    if (props.getProperty('LAST_LINE_WORKS_REPORT_DATE') === todayStr) {
-      return '今日 21:00 作品晚報已推送過。';
-    }
-    const reportText = buildWorksDailyLineReport_(todayStr, true);
-    pushMessage(ADMIN_USER_ID, reportText);
-    props.setProperty('LAST_LINE_WORKS_REPORT_DATE', todayStr);
-    Logger.log(`✅ 已在 LINE Bot 發送 21:00 作品與物理網晚報 (${todayStr})`);
-    return '✅ 已推送 21:00 作品與物理網日報！';
-  } catch (e) {
-    Logger.log("sendWorksDailyLineReport 失敗: " + e.message);
-    return `❌ 推送作品日報失敗：${e.message}`;
-  }
+  return sendDailyAdminEmailReport_({ force: false });
 }
 
 function sendDailyLineSummaryReport() {
-  if (!ADMIN_USER_ID) return '⚠️ 尚未設定 ADMIN_USER_ID！';
-  const reportText = buildDailyLineSummaryReport_();
-  pushMessage(ADMIN_USER_ID, reportText);
-  return '✅ 已將今日入口網站＋LINE Bot 營運彙整日報推播至您的 LINE！';
+  return sendDailyAdminEmailReport_({ force: true });
 }
 
 function logFeedback(userId, userName, currentSystem, feedbackText) {
@@ -3548,12 +3566,12 @@ function handleCampusAddWish(data) {
       if (fSheet) {
         fSheet.appendRow([nowStr, lineUserId || 'PIXEL_CAMPUS', nickname, `3D校園許願池 (${category})`, content]);
       }
-      if (ADMIN_USER_ID) {
+      if (ADMIN_EMAIL) {
         const notifyHint = lineUserId
-          ? `\n🔔 此老師已開啟完工通知！完成後可回覆：\n許願完工:${newRowIndex}:已經幫您完成並上架囉！`
+          ? `\n🔔 此老師已開啟完工通知！完成後可在 LINE 回覆：\n許願完工:${newRowIndex}:已經幫您完成並上架囉！`
           : '';
-        pushMessage(
-          ADMIN_USER_ID,
+        sendAdminReportEmail_(
+          `📢【3D 像素校園 — 新許願便利貼 #${newRowIndex}】${nickname}`,
           `📢【3D 像素校園 — 新許願便利貼 #${newRowIndex}】\n👤 署名：${nickname}\n🏷️ 類別：${category}\n💬 許願內容：\n${content}${notifyHint}`
         );
       }
@@ -4051,8 +4069,8 @@ function sendWeeklyFeedbackDigest_(options) {
     `💬 一般回饋建議 (${feedbacks.length} 則)：\n${feedbacks.slice(0, 8).join('\n') || '（本週無一般回饋）'}\n\n` +
     `📢 提醒：採用後請於「許願完工:列號:說明」或下期月報公開回覆大家！`;
 
-  if (opts.pushToAdmin !== false && ADMIN_USER_ID) {
-    try { pushMessage(ADMIN_USER_ID, report); } catch (e) {}
+  if (opts.pushToAdmin !== false && ADMIN_EMAIL) {
+    sendAdminReportEmail_('🌟【華爸的數位工具】本週許願與回饋彙整', report);
   }
   return report;
 }
