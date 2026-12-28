@@ -19,6 +19,13 @@ var TOOL_CATALOG = [
     keywords: ['omr', '讀卡', '答案卡', '答案卡讀卡', '讀卡機', '改考卷']
   },
   {
+    key: 'makerflow',
+    name: 'MakerFlow 自評互評',
+    url: 'https://makerflow.huabamagic.com',
+    summary: '多元選修與創客課程分組評分、QR 掃碼自評互評防灌票、組內貢獻係數防搭便車，評分直接回存教師成績系統。',
+    keywords: ['makerflow', 'maker', '自評互評', '分組評分', '同儕互評', '創客市集', '互評', '自評', '專題評分', '多元選修']
+  },
+  {
     key: 'screen',
     name: '大屏班務系統',
     url: 'https://screen.huabamagic.com',
@@ -157,6 +164,7 @@ function normalizeToolUrls_(text) {
     [/https?:\/\/physics-portal-iota\.vercel\.app\/?/gi, 'https://lab.huabamagic.com'],
     [/https?:\/\/physics-exp\.vercel\.app\/?/gi, 'https://physics.huabamagic.com'],
     [/https?:\/\/ampere-right-hand-3d\.vercel\.app\/?/gi, 'https://lab.huabamagic.com'],
+    [/https?:\/\/makerflow[a-z0-9-]*\.vercel\.app\/?/gi, 'https://makerflow.huabamagic.com'],
     [/https?:\/\/[a-z0-9-]+\.vercel\.app\/?/gi, 'https://huabamagic.com']
   ];
   replacements.forEach(pair => {
@@ -192,7 +200,7 @@ function matchToolKeywordReply_(rawMessage, nowDate, scriptProps) {
         `❓【常見問題 FAQ】\n\n` +
         `1️⃣ 工具都要付費或安裝嗎？\n全部免費、免安裝，打開瀏覽器就能用：${OFFICIAL_PORTAL_URL}\n\n` +
         `2️⃣ 完整教學與開源設定檔在哪裡？\n本官方帳號定位為「回訪與更新通知通道」，完整設定教學與原始碼皆整理於各專案 GitHub README。\n\n` +
-        `3️⃣ 遇到問題或想許願新功能？\n直接輸入工具關鍵字（例如：OMR、大屏、投屏、物理、實驗室、遊戲、舞台），或點下方「許願池」告訴華爸！`,
+        `3️⃣ 遇到問題或想許願新功能？\n直接輸入工具關鍵字（例如：OMR、自評互評、大屏、投屏、物理、實驗室、遊戲、舞台），或點下方「許願池」告訴華爸！`,
       quickButtons: ['工具入口', '許願池', '本週更新', '關於華爸']
     };
   }
@@ -357,7 +365,7 @@ function buildMenuActionCard_(cardKey, options) {
   if (cardKey === 'weekly') {
     var highlights = Array.isArray(opts.weeklyHighlights) && opts.weeklyHighlights.length > 0
       ? opts.weeklyHighlights.join('\n')
-      : '• 全系列工具啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務與物理實驗室持續優化\n• 每週彙整許願池回饋，優先開發熱門需求';
+      : '• 🆕 新工具「MakerFlow 自評互評」上線：makerflow.huabamagic.com\n• 全系列工具啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務與物理實驗室持續優化';
     return {
       type: 'bubble',
       size: 'kilo',

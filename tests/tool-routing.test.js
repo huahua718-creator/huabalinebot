@@ -39,6 +39,11 @@ test('Keyword fixed replies map all 7 subdomains to *.huabamagic.com with zero v
   const cases = [
     ['OMR', 'https://omr.huabamagic.com'],
     ['答案卡讀卡', 'https://omr.huabamagic.com'],
+    ['MakerFlow', 'https://makerflow.huabamagic.com'],
+    ['自評互評', 'https://makerflow.huabamagic.com'],
+    ['分組評分', 'https://makerflow.huabamagic.com'],
+    ['同儕互評', 'https://makerflow.huabamagic.com'],
+    ['創客市集', 'https://makerflow.huabamagic.com'],
     ['大屏班務', 'https://screen.huabamagic.com'],
     ['無線投屏', 'https://remote.huabamagic.com'],
     ['光學', 'https://lab.huabamagic.com'],
@@ -70,7 +75,8 @@ test('normalizeToolUrls_ converts all legacy vercel.app URLs to huabamagic.com s
     '班務 https://screenclassmanagement.vercel.app/?role=screen',
     '投屏 https://screen-remote.vercel.app',
     '物理 https://physics-portal-iota.vercel.app/',
-    '實驗 https://physics-exp.vercel.app'
+    '實驗 https://physics-exp.vercel.app',
+    '互評 https://makerflow-app.vercel.app/'
   ].join('\n');
 
   const out = Routing.normalizeToolUrls_(sample);
@@ -81,6 +87,7 @@ test('normalizeToolUrls_ converts all legacy vercel.app URLs to huabamagic.com s
   assert.ok(out.includes('https://remote.huabamagic.com'));
   assert.ok(out.includes('https://lab.huabamagic.com'));
   assert.ok(out.includes('https://physics.huabamagic.com'));
+  assert.ok(out.includes('https://makerflow.huabamagic.com'));
 });
 
 test('Monthly broadcast guard enforces max 2 broadcasts per month', () => {
@@ -107,6 +114,16 @@ test('Six menu actions all generate valid LINE Flex Message cards and 6-card car
   // Check seasonal card auto-switches after 2026-12-25
   const expiredCard = Routing.buildMenuActionCard_('seasonal', { nowDate: new Date('2026-12-26T00:01:00+08:00') });
   assert.ok(JSON.stringify(expiredCard).includes('默契大考驗'));
+
+  // Check tools card includes MakerFlow button with label <= 20 chars
+  const toolsCard = Routing.buildMenuActionCard_('tools', { nowDate: new Date('2026-12-28T09:00:00+08:00') });
+  const toolButtons = toolsCard.body.contents.filter(c => c.type === 'button');
+  toolButtons.forEach(btn => {
+    assert.ok(btn.action.label.length <= 20, `Button label too long: ${btn.action.label}`);
+  });
+  const makerflowBtn = toolButtons.find(b => b.action.uri === 'https://makerflow.huabamagic.com');
+  assert.ok(makerflowBtn, 'Tools card must include MakerFlow button');
+  assert.equal(makerflowBtn.action.label, 'MakerFlow 自評互評');
 });
 
 test('Repository code has zero legacy vercel.app URLs, zero admin LINE push quota usage, and keeps magic performance invite', () => {
@@ -114,6 +131,7 @@ test('Repository code has zero legacy vercel.app URLs, zero admin LINE push quot
   assert.ok(!/vercel\.app/i.test(code), '程式碼.js must not contain legacy vercel.app URLs');
   assert.ok(!/pushMessage\(\s*ADMIN_USER_ID/.test(code), 'Admin reports must use Email instead of LINE pushMessage');
   assert.ok(code.includes('sendDailyAdminEmailReport_'), 'Should include consolidated daily email report');
+  assert.ok(code.includes('syncMakerFlowQA_'), 'Should include MakerFlow QA sync helper');
   assert.ok(code.includes('研習分享／魔術表演邀約'), 'Contact bubble should keep magic performance invitation');
   assert.ok(!/魔術道具賣場/.test(code), '程式碼.js must not contain magic prop store links');
 });

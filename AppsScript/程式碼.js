@@ -78,6 +78,11 @@ function doGet(e) {
       return ContentService.createTextOutput(JSON.stringify(res))
         .setMimeType(ContentService.MimeType.JSON);
     }
+    if (params.action === 'syncMakerFlowQA') {
+      const res = syncMakerFlowQA_();
+      return ContentService.createTextOutput(JSON.stringify(res))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     if (params.action === 'liveSync') {
       const syncRes = handleCampusLiveSync_();
       return ContentService.createTextOutput(JSON.stringify(syncRes))
@@ -543,7 +548,7 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ status: 'success' }));
     }
 
-    // 六格選單與七大工具子網域關鍵字極速回覆（六格動作一律回覆專屬 Flex 卡片）
+    // 六格選單與八大工具子網域關鍵字極速回覆（六格動作一律回覆專屬 Flex 卡片）
     const kwMatch = matchToolKeywordReply_(userMessage);
     if (kwMatch) {
       userCache.remove(userId + '_state');
@@ -2993,6 +2998,93 @@ function syncQuickFormQA_() {
   };
 }
 
+/**
+ * 冪等寫入/更新「MakerFlow 自評互評」之 4 筆完整客服 QA 並刷新快取
+ */
+function syncMakerFlowQA_() {
+  const sysName = 'MakerFlow 自評互評';
+  const rowsToUpsert = [
+    [
+      sysName,
+      '功能說明',
+      '【MakerFlow 自評互評與分組評分系統】核心功能：\n' +
+      '1. 期初分組精靈：支援貼上 Excel 名單或由成績系統 TeacherHub 帶入 ?scoreApi= 一鍵匯入班級名冊、拖曳換組、產生 4 碼小組密碼與 A4 登入小卡。\n' +
+      '2. 教室大屏加分板與 QR 掃碼互評：即時跳分音效紙花與一鍵 Undo；創客市集一鍵列印全班 A4 四格立牌，手機掃碼選取名單自動鎖定自評／互評並採 Upsert 防灌票，弱網自動暫存草稿。\n' +
+      '3. 組內貢獻係數與成績統合：組內分工互評自動換算建議貢獻係數（0.60–1.20）防搭便車，支援教師規準評分、三方疊圖雷達圖、A4 學習歷程列印，以及單欄整合總分／分項多欄一鍵寫回 Google 試算表成績系統。',
+      ''
+    ],
+    [
+      sysName,
+      '操作注意事項',
+      '【操作注意事項】\n' +
+      '1. BYOK 隱私資料模式：本工具僅提供前端介面，所有班級名單與評分資料皆回存教師個人的 Google 試算表與成績系統，不集中保存學生資料。\n' +
+      '2. 公開 Demo 說明：首次體驗可開啟「本機 Demo 模擬模式」，內建資料一律為「範例姓名，非真實學生」。\n' +
+      '3. 成績系統串接：從成績系統 TeacherHub 點擊「MakerFlow 自評互評」開啟會自動帶入 ?scoreApi= 網址，期末寫回時輸入教師 PIN 碼即可同步（亦可匯出 UTF-8 BOM CSV）。\n\n' +
+      '若操作仍有疑問，可點選下方「留言給管理員」聯繫華爸。',
+      ''
+    ],
+    [
+      sysName,
+      '常見排雷FAQ',
+      '【常見排雷 FAQ】\n' +
+      'Q1：同組學生掃描自己攤位 QR Code 會不會誤記為外組互評？\n' +
+      'A1：不會！選擇座號姓名後後端會自動查表強制鎖定評分類型（同組為 SELF、外組為 PEER），並以 UnitID + TeamID + ReviewerKey + Type 採 Upsert 覆蓋更新，避免重複灌票。\n\n' +
+      'Q2：創客市集現場 Wi-Fi 不穩，評分打到一半斷線怎麼辦？\n' +
+      'A2：手機掃碼表單會即時將草稿暫存於 localStorage，重整或重連後不需重打，背景寫入也支援指數退避重試。\n\n' +
+      'Q3：期末分數會超過 100 分嗎？\n' +
+      'A3：系統支援相對最高分制、目標滿分門檻制與基準分加減制，所有換算後成績皆嚴格限制在 0–100 分區間。',
+      ''
+    ],
+    [
+      sysName,
+      '設定與試用入口',
+      '本機器人定位為回訪與更新通知通道；完整操作手冊與自架 GAS 後端說明請參考 GitHub README。\n\n' +
+      '線上工具入口（BYOK 免安裝）：https://makerflow.huabamagic.com\n' +
+      '全部工具總入口：https://huabamagic.com\n' +
+      'GitHub 專案與說明：https://github.com/huahua718-creator/MakerFlow',
+      ''
+    ]
+  ];
+
+  const ss = getAppSpreadsheet();
+  let sheet = ss.getSheetByName('QA');
+  if (!sheet) {
+    sheet = ss.insertSheet('QA');
+    sheet.appendRow(['系統名稱', '功能分類', '內容說明', '圖片或GIF網址']);
+  }
+
+  const data = sheet.getDataRange().getValues();
+  let updated = 0;
+  let inserted = 0;
+
+  rowsToUpsert.forEach(item => {
+    let foundRow = -1;
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0] || '').trim() === item[0] && String(data[i][1] || '').trim() === item[1]) {
+        foundRow = i + 1;
+        break;
+      }
+    }
+    if (foundRow !== -1) {
+      sheet.getRange(foundRow, 1, 1, 4).setValues([item]);
+      updated++;
+    } else {
+      sheet.appendRow(item);
+      inserted++;
+    }
+  });
+
+  SpreadsheetApp.flush();
+  clearQACache();
+  return {
+    status: 'ok',
+    system: sysName,
+    inserted: inserted,
+    updated: updated,
+    systems: getDynamicSystems()
+  };
+}
+
 // ============================================================
 // 📑 跨試算表一鍵整合與初始化工具 (Unify Two Spreadsheets)
 // ============================================================
@@ -4024,7 +4116,7 @@ function buildWeeklyUpdatesReply_() {
 
   const highlightBlock = lines.length > 0
     ? lines.join('\n')
-    : '• 全系列工具全面啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務、物理模擬與探究實驗室持續優化中';
+    : '• 🆕 新工具「MakerFlow 自評互評」上線：https://makerflow.huabamagic.com\n• 全系列工具全面啟用專屬網域 *.huabamagic.com\n• OMR 讀卡、大屏班務、物理模擬與探究實驗室持續優化中';
 
   return (
     `🆕【本週更新快報】\n\n` +
